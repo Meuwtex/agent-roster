@@ -5,7 +5,8 @@ prompt, because the target can't see your context: what to do, where, what
 "done" looks like, and what not to touch.
 
 - Always redirect stdin (`< /dev/null`) in headless runs; some CLIs otherwise
-  wait for input.
+  wait for input. On Windows these recipes are for Git Bash (what Claude Code
+  uses there); in PowerShell use `$null` and cmd `NUL` instead of `/dev/null`.
 - Run long jobs in the background with whatever job runner the user prefers
   (your harness's background mode, `systemd-run --user`, tmux). Check the roster
   for a preference, and avoid bare `nohup ... &`.
@@ -13,7 +14,7 @@ prompt, because the target can't see your context: what to do, where, what
 - Don't add "skip all permissions" flags unless the user has said so for this
   workspace.
 - These are **headless** recipes. For a watched run (the user drives and sees
-  each step live; see agent-roster SKILL.md step 5), run the same CLI
+  each step live; see agent-roster SKILL.md step 6), run the same CLI
   interactively: drop `exec`/`-p` and the `< /dev/null`, keep the brief as the
   prompt, and let it prompt for approvals. Per-CLI watched forms are below.
 
