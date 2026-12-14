@@ -99,19 +99,25 @@ const withKey = run({ ANTHROPIC_API_KEY: "sk-ant-fixture-not-real" });
 check(withKey, "API key next to a subscription is flagged", /subscription max \(max_20x\), per ~\/\.claude\/\.credentials\.json; ANTHROPIC_API_KEY is also set/);
 check(withKey, "the API key is not printed", /sk-ant-fixture-not-real/, false);
 
-// The plan is only as current as the saved login it was read from: its age shows once the login
-// has expired, and it is flagged when the expiry is long past, zero or absent.
+// The plan is only as current as the saved login it was read from. Its age shows once the login
+// has expired, and it is flagged when a dated expiry is long past. A zero or absent expiry says
+// nothing either way, so it reads as unknown age without the flag.
 const STALE = /: \*\*may be stale\*\*\. If it differs from the roster's plan, ask the user which is right/;
 login({ expiresAt: Date.now() - 2 * 3600e3 });
 const recent = run();
 check(recent, "a recently expired login shows its age", /per ~\/\.claude\/\.credentials\.json, whose login expired 2h ago\n/);
 check(recent, "a recently expired login is not flagged", STALE, false);
 login({ expiresAt: Date.now() - 30 * 86400e3 });
-check(run(), "a long-expired login is flagged", /whose login expired 30d ago: \*\*may be stale\*\*/);
-login({ expiresAt: 0 });
-check(run(), "a login with expiry 0 is flagged", /which records no login expiry: \*\*may be stale\*\*\. If it differs from the roster's plan, ask the user which is right/);
-login({});
-check(run(), "a login with no expiry is flagged", /which records no login expiry: \*\*may be stale\*\*/);
+check(run(), "a long-expired login is flagged, with what to do", /whose login expired 30d ago: \*\*may be stale\*\*\. If it differs from the roster's plan, ask the user which is right/);
+login({ expiresAt: new Date(Date.now() - 30 * 86400e3).toISOString() });
+check(run(), "an expiry written as a date string is read too", /whose login expired 30d ago: \*\*may be stale\*\*/);
+const UNKNOWN = /per ~\/\.claude\/\.credentials\.json \(saved login, age unknown\)\n/;
+for (const [what, extra] of [["expiry 0", { expiresAt: 0 }], ["no expiry", {}], ["an unreadable expiry", { expiresAt: "soon" }]]) {
+  login(extra);
+  const o = run();
+  check(o, `a login with ${what} reads as unknown age`, UNKNOWN);
+  check(o, `a login with ${what} is not flagged`, STALE, false);
+}
 
 rmSync(creds);
 const keyOnly = run({ ANTHROPIC_API_KEY: "sk-ant-fixture-not-real" });

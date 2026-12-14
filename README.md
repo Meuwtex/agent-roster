@@ -39,8 +39,8 @@ and anything else that reads `SKILL.md`.
   - versions, plus duplicate installs on PATH (the classic "the update went to
     a copy I don't run" bug);
   - logins and plan tiers: Claude (credentials file or macOS Keychain, named
-    as the source and flagged when that login looks stale, and whether an API
-    key means pay-as-you-go instead), Codex (every
+    as the source and flagged when that login expired long ago, and whether an
+    API key means pay-as-you-go instead), Codex (every
     `CODEX_HOME`, so several ChatGPT accounts), Cursor (checks that model
     calls really work, not just `status`), Antigravity, Jules, Gemini CLI;
   - quota windows: Codex 5h/7d from its own session logs, Antigravity weekly

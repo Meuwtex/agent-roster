@@ -4,10 +4,11 @@
 
 - **Claude plan** (#4): the plan line names where it was read from
   (`~/.claude/.credentials.json` or the macOS Keychain) and shows how long ago
-  that login expired. When the login records no expiry, or expired more than 7
-  days ago, the line says the plan may be stale and to ask the user before
-  trusting it over the roster; `SKILL.md` says the same. Before, a tier left
-  behind by another install was shown as live.
+  that login expired. A login expired more than 7 days ago is marked "may be
+  stale"; one with no expiry reads as "saved login, age unknown". `SKILL.md`
+  now says that when the snapshot's Claude plan differs from the roster, the
+  agent asks the user instead of correcting either. Before, a tier left behind
+  by another install was shown as live.
 - **Cached failures**: a Cursor, Antigravity or Jules failure served from the
   cache says how old it is and to rerun with `--fresh`, so a failure that has
   since been fixed isn't reported as current.

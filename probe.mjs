@@ -28,7 +28,7 @@ const CONFIG_DIR = process.env.AGENT_ROSTER_CONFIG || join(process.env.XDG_CONFI
 const CACHE = join(process.env.XDG_CACHE_HOME || join(HOME, ".cache"), "agent-roster", "cache.json");
 const CONFIG = readJSON(join(CONFIG_DIR, "config.json")) || {};
 const MIN = 60e3, HOUR = 60 * MIN;
-// A saved Claude login unrefreshed for this long is probably not the install in use: its plan is unverified.
+// A guess, not a measured value: a saved Claude login that expired longer ago than this gets a "may be stale" flag.
 const STALE_LOGIN = 7 * 24 * HOUR;
 
 // ---- helpers --------------------------------------------------------------
@@ -164,13 +164,14 @@ async function claude() {
   // An API key (env or helper) bills per token to the API, not to a subscription's quota.
   const apiKey = process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : process.env.ANTHROPIC_AUTH_TOKEN ? "ANTHROPIC_AUTH_TOKEN" : settings.apiKeyHelper ? "apiKeyHelper" : null;
   if (creds) {
-    // The plan is what this saved login last recorded, not a live lookup, so name the source.
-    // `expiresAt` is its access token's expiry (ms). Claude Code rewrites the entry when it
-    // refreshes the token, so a missing or long-past expiry means some other install holds the
-    // session now and the plan may have changed since.
-    const exp = Number(creds.expiresAt) || 0, since = Date.now() - exp;
-    const age = !exp ? ", which records no login expiry" : since > 0 ? `, whose login expired ${ago(since)}` : "";
-    const stale = !exp || since > STALE_LOGIN;
+    // The plan is whatever this saved login recorded, not a live lookup, so name the source (#4).
+    // `expiresAt` is the only age signal in it, and a weak one: logins with no expiry have been
+    // seen with a correct plan and with a wrong one. So an absent expiry is reported as unknown
+    // age, and only a dated, long-past one is flagged.
+    const raw = creds.expiresAt, exp = (typeof raw === "string" ? Number(raw) || Date.parse(raw) : Number(raw)) || 0;
+    const since = Date.now() - exp;
+    const age = !exp ? " (saved login, age unknown)" : since > 0 ? `, whose login expired ${ago(since)}` : "";
+    const stale = exp > 0 && since > STALE_LOGIN;
     out.auth = `subscription ${creds.subscriptionType ?? "?"}${creds.rateLimitTier ? ` (${creds.rateLimitTier.replace(/^default_claude_/, "")})` : ""}, per ${source}${age}`
       + (stale ? ": **may be stale**. If it differs from the roster's plan, ask the user which is right before changing either" : "")
       + (apiKey ? `; ${apiKey} is also set, so calls may bill to the API instead of the plan` : "");
