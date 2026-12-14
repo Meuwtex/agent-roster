@@ -15,6 +15,7 @@ import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSy
 import { homedir, platform } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchModels } from "./modelwatch.mjs";
 
 const HOME = homedir();
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -142,6 +143,11 @@ async function claude() {
   const bin = which("claude");
   if (!bin) return null;
   const out = { name: "Claude Code", status: `${(await version(bin)).replace(/\s*\(Claude Code\)$/, "")}${dupesNote("claude")}` };
+  // Claude Code has no model-list command; its picker caches the extra options it offers (e.g. a new
+  // model) here. Partial: the built-in opus/sonnet/haiku aliases never show up in it.
+  const extra = readJSON(join(HOME, ".claude.json"))?.additionalModelOptionsCache;
+  // Partial, so it can only add models to the watch, never retire them.
+  if (Array.isArray(extra)) out._models = { "Claude Code": { ids: extra.map((o) => String(o?.value ?? "").replace(/\[[^\]]*\]$/, "")).filter(Boolean), complete: false } };
   const settings = readJSON(join(HOME, ".claude", "settings.json")) || {};
   if (settings.model) out.defaults = `model ${settings.model}`;
   let creds = readJSON(join(HOME, ".claude", ".credentials.json"))?.claudeAiOauth;
@@ -233,8 +239,20 @@ async function codex() {
   });
   const cfg = existsSync(join(HOME, ".codex", "config.toml")) ? readFileSync(join(HOME, ".codex", "config.toml"), "utf8") : "";
   const model = cfg.match(/^model\s*=\s*"([^"]+)"/m)?.[1], effort = cfg.match(/^model_reasoning_effort\s*=\s*"([^"]+)"/m)?.[1];
+  // Each logged-in account's CLI caches the model list its server offers, with the fetch time.
+  // One watch source per account: an account's cache only refreshes when that account is used.
+  const models = {};
+  for (const h of homes) {
+    const c = readJSON(join(h, "models_cache.json"));
+    if (!existsSync(join(h, "auth.json")) || !Array.isArray(c?.models)) continue;
+    models[h === join(HOME, ".codex") ? "Codex" : `Codex (${tilde(h)})`] = {
+      ids: c.models.filter((m) => m?.slug && m.visibility !== "hide").map((m) => m.slug),
+      at: Date.parse(c.fetched_at) || Date.now(),
+    };
+  }
   return {
     name: "Codex CLI",
+    _models: models,
     status: `${v}${behind}${dupesNote("codex")}`,
     accounts: accounts.join(" | ") || "no CODEX_HOME found",
     defaults: model ? `model ${model}${effort ? `, effort ${effort}` : ""}` : undefined,
@@ -250,12 +268,17 @@ async function cursor() {
   const auth = await cached("cursor-auth", 10 * MIN, async () => {
     const lm = await run(bin, ["--list-models"], 15000);
     const txt = `${lm.out}\n${lm.err}`;
-    const broken = !lm.ok || /authentication required|not logged in|login/i.test(firstLine(txt));
-    return { broken, msg: broken ? firstLine(txt).slice(0, 140) : "", models: broken ? 0 : txt.split("\n").filter((l) => l.trim()).length };
+    // Logged out, it prints "You are not authenticated." and lists only "default", with exit 0.
+    const broken = !lm.ok || /authentication required|not authenticated|not logged in|login/i.test(firstLine(txt));
+    const body = txt.includes("Available models:") ? txt.slice(txt.indexOf("Available models:") + 17) : txt;
+    const ids = broken ? [] : body.split("\n").map((l) => l.match(/^\s*(?:[*•-]\s*)?([a-z0-9][\w.:-]*)(?=\s|$)/i)?.[1])
+      .filter((x) => x && !/^(default|auto)$/i.test(x));
+    return { broken, msg: broken ? firstLine(txt).slice(0, 140) : "", ids };
   });
   const cfg = readJSON(join(HOME, ".cursor", "cli-config.json"));
   return {
     name: "Cursor Agent CLI",
+    _models: auth && !auth.broken ? { Cursor: { ids: auth.ids || [], at: Date.now() - (auth._age || 0) } } : undefined,
     status: `${await version(bin)}${which("cursor") ? " (+ Cursor IDE)" : ""}${dupesNote("cursor-agent")}`,
     auth: !auth ? "unknown (offline)" : auth.broken ? `**BROKEN**: model calls fail (${auth.msg}). Ask the user to run \`cursor-agent login\`.` : "ok, model calls work",
     defaults: cfg?.model?.displayName ? `model ${cfg.model.displayName}` : undefined,
@@ -282,6 +305,7 @@ async function agy() {
   const fam = (re) => (m?.ids || []).filter((x) => re.test(x));
   return {
     name: "Antigravity CLI (agy)",
+    _models: m?.ok ? { agy: { ids: m.ids, at: Date.now() - (m._age || 0) } } : undefined,
     status: `${(await version(bin)).replace(/^.*?(\d+\.\d+\.\d+).*$/, "$1")}; self-updates`,
     auth: !m ? "unknown (offline)" : m.ok ? `ok, ${m.ids.length} models` : `not working: ${m.msg} (run \`agy\` once to sign in)`,
     usage: q?.g?.length ? q.g.map((b) => `${b.n}: ${b.left}% of ${b.w} limit left (resets ${until(Date.parse(b.r))})`).join("; ") : undefined,
@@ -374,6 +398,31 @@ async function extras() {
   return null;
 }
 
+// ---- model watch ----------------------------------------------------------
+// Compares the models each CLI offers with the last run (state in the cache dir) and with the
+// user's roster, so new and retired models surface in the snapshot. Logic: modelwatch.mjs.
+
+function modelWatchSection(found) {
+  const current = Object.assign({}, ...found.map((r) => r._models || {}));
+  const statePath = join(dirname(CACHE), "models-seen.json");
+  const rosterPath = join(CONFIG_DIR, "roster.md");
+  const roster = existsSync(rosterPath) ? readFileSync(rosterPath, "utf8") : "";
+  const now = Date.now();
+  const { state, report } = watchModels(readJSON(statePath), current, roster, now);
+  try { mkdirSync(dirname(statePath), { recursive: true }); writeFileSync(statePath, JSON.stringify(state), { mode: 0o600 }); } catch {}
+
+  const out = [];
+  const list = (xs, n = 12) => xs.slice(0, n).map((x) => `\`${x}\``).join(", ") + (xs.length > n ? ` (+${xs.length - n} more)` : "");
+  for (const f of report.fresh) out.push(`- **New in ${f.source}:** \`${f.family}\`${f.ids.length > 1 || f.ids[0] !== f.family ? ` (${list(f.ids, 6)})` : ""}, first seen ${ago(now - f.first)}`);
+  for (const u of report.unmentioned) out.push(`- **First look at ${u.source}** (shown once): it offers families your roster doesn't name: ${list([...u.families].reverse(), Infinity)}`);
+  for (const g of report.stale) out.push(`- **Possibly retired:** your roster names \`${g.family}\`, which ${g.source} last listed ${ago(now - g.last)}`);
+  if (report.baseline) out.push(`- Started watching: recorded ${report.baseline} model ids from ${Object.keys(current).join(", ")}. New and retired ones will show here from the next run.`);
+  if (!out.length) return null;
+  if (report.fresh.length || report.unmentioned.length || report.stale.length)
+    out.push("", "→ Offer the user a roster update for each line above (SKILL.md, step 2).");
+  return ["### Model watch", "", ...out];
+}
+
 // ---- output ---------------------------------------------------------------
 
 const [who, ...results] = await Promise.all([invoker(), claude(), codex(), cursor(), agy(), gemini(), jules(), others(), local()]);
@@ -384,6 +433,8 @@ for (const r of results.filter(Boolean)) {
   for (const k of ["auth", "accounts", "models", "defaults", "usage", "gpu"]) if (r[k]) lines.push(`  - ${k}: ${r[k]}`);
 }
 if (results.every((r) => !r)) lines.push("- No known agent CLIs or local model runtimes found on PATH.");
+const mw = modelWatchSection(results.filter(Boolean));
+if (mw) lines.push("", ...mw);
 if (ex) lines.push("", "### Local extras", "", ex);
 
 const EMAIL = /[\w.%+-]+@[\w-]+(\.[\w-]+)+/g;

@@ -13,19 +13,30 @@ prompt, because the target can't see your context: what to do, where, what
 - Default to read-only or plan modes for reviews; let the caller apply fixes.
 - Don't add "skip all permissions" flags unless the user has said so for this
   workspace.
+- These are **headless** recipes. For a watched run (the user drives and sees
+  each step live; see agent-roster SKILL.md step 5), run the same CLI
+  interactively: drop `exec`/`-p` and the `< /dev/null`, keep the brief as the
+  prompt, and let it prompt for approvals. Per-CLI watched forms are below.
 
 ## Codex CLI (OpenAI)
 
     codex exec -s read-only -C <repo> -o <out.md> "<brief>" < /dev/null
     codex exec -s workspace-write -C <repo> "<brief>" < /dev/null   # may edit inside the repo
+    codex -C <repo> -a on-request "<brief>"                        # interactive/watched; user drives + approves steps
+    codex --search exec -s read-only -C <repo> -o <out.md> "<brief>" < /dev/null   # live web search
     CODEX_HOME=~/.codex-<name> codex exec ...                     # another ChatGPT account
 
 - `-m <model>` and `-c model_reasoning_effort=<low|medium|high|xhigh>` override the defaults.
+- `--search` is a **top-level** flag: it goes before `exec`, not after (0.163 has no `exec --search`).
+- `-C <dir>` must be a trusted project root (`[projects."<dir>"]` in `~/.codex/config.toml`) or a git
+  repo; otherwise add `--skip-git-repo-check` or it exits with "Not inside a trusted directory"
+  (and exit 1 while `-o` leaves an empty file — check `wc -w` on the output).
 - Codex reads `AGENTS.md`, not CLAUDE.md.
 
 ## Cursor Agent CLI
 
     cursor-agent -p --trust --workspace <repo> --model <model> --output-format text "<brief>" < /dev/null
+    cursor-agent --trust --workspace <repo> --model <model> "<brief>"   # interactive/watched (omit -p)
     cursor-agent --list-models
 
 - Without `--force` it won't run shell commands that aren't allowlisted.

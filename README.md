@@ -47,6 +47,15 @@ and anything else that reads `SKILL.md`.
   - local runtimes (ollama, LM Studio) and GPU memory;
   - Copilot, opencode, Aider, Goose, Amp, Qwen Code, Crush, Droid and Kiro are
     reported as present.
+- **Model watch** (`modelwatch.mjs`): compares the models your CLIs offer
+  (Codex's model cache for each account, `cursor-agent --list-models`,
+  `agy models`, and the extra options in Claude Code's model picker) with the
+  last run and with your roster. A new model family stays flagged for 7 days or
+  until the roster names it. A family the roster names that its CLI hasn't
+  listed for 14 days is flagged as possibly retired. A CLI seen for the first
+  time lists, once, the families your roster doesn't name. You find out about
+  new models from the tools you can actually use, not from remembering to read
+  the news. It doesn't see models your CLIs don't offer yet.
 - **Your roster** (`~/.config/agent-roster/roster.md`): what you pay for, your
   routing table, usage rules, and a track record of how delegated jobs went.
   Plain markdown that you and your agents both edit; the probe nudges when its
@@ -115,7 +124,9 @@ there yet. CI runs the tests on all three with Node 18, 20 and 22.
 
 The probe reads local config and auth files to report **plan tiers and
 quota**, and never prints tokens, emails or account ids (emails are redacted
-from all output). Cached answers live in `~/.cache/agent-roster/` (mode 600).
+from all output). Cached answers live in `~/.cache/agent-roster/` (mode 600),
+as does the model watch's list of model ids seen (`models-seen.json`; delete it
+to start the watch over).
 
 Network calls it makes, all to the vendor's own service with your own login:
 

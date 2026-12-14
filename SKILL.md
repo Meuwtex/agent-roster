@@ -26,21 +26,42 @@ written one).
 
 1. Read the snapshot and roster. Live status (logins, quota windows, versions)
    beats the curated notes.
-2. Identify yourself: your **model**, not just the harness, its vendor, and its
+2. **If the snapshot's "Model watch" section has a New, First look or
+   Possibly retired line, deal with it before routing.** (A "Started watching"
+   line on its own needs nothing.) Tell the user, grouped in one short message,
+   what appeared or disappeared and in which CLI. Then offer roster edits: a row,
+   or a change to one, for a new model (ask the user which plan it draws on and
+   what they want it for; don't guess its strengths from its name), and a
+   correction or retirement for a possibly retired one. Why: the snapshot is the
+   only place these changes are reported. First-look lines show once, and a new
+   model stays flagged for 7 days or until the roster names it (by id, or by
+   family in prose). Without a row, the next agent won't know to route work to it.
+3. Identify yourself: your **model**, not just the harness, its vendor, and its
    tier (frontier or fast). The snapshot's "invoked from" names the harness only.
-3. Pick a target from the roster's routing table for this task. Recommend; don't
+4. Pick a target from the roster's routing table for this task. Recommend; don't
    default to your own vendor. For reviews prefer another vendor; if none is
    usable, use a separate stronger reviewer and say it isn't independent.
-4. Respect the user's usage rules in the roster. If a plan is heavy (many
+5. Respect the user's usage rules in the roster. If a plan is heavy (many
    subagents, top models at max effort, a lot of unapproved quota), say what,
    why and the rough scale, and ask first.
-5. Hand off with a recipe from `handoff.md` (same directory). This skill picks
+6. **Pick how it runs, not only who runs it.** Default to an interactive,
+   watched run — the human drives, or at least sees each step live — for work
+   that is consequential, exploratory, novel, or hard to undo, and for first
+   use of a tool or model, so a wrong turn is caught early instead of after the
+   fact. Use headless background execution (`agent-task`, `codex exec`, Jules)
+   for bulk, parallel, long, or unattended work, where watching every step is
+   impractical and the point is that it proceeds without you. The user can
+   override per job; when unsure which it is, offer the watched form. Headless
+   recipes are in `handoff.md`; the watched form is the same CLI run as an
+   ordinary interactive session (no `exec`, no `-p`), with the user at the
+   keyboard.
+7. Hand off with a recipe from `handoff.md` (same directory). This skill picks
    **who** does the work. If another installed skill covers **how** to do it
    (a code-review procedure, a parallel-dispatch or planning workflow), load
    that one too and follow it with the worker chosen here.
-6. Afterwards, tell the user who did what and how it went, and add one line to
+8. Afterwards, tell the user who did what and how it went, and add one line to
    the roster's Track record.
-7. **If a pick went wrong** (the user corrected it, a handoff failed, or the
+9. **If a pick went wrong** (the user corrected it, a handoff failed, or the
    user reports an earlier recommendation failed): after fixing the routing,
    offer once to send feedback. See Feedback below; it's one line, not a pitch.
 
