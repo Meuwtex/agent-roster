@@ -136,7 +136,8 @@ async function claude() {
   // Claude Code has no model-list command; its picker caches the extra options it offers (e.g. a new
   // model) here. Partial: the built-in opus/sonnet/haiku aliases never show up in it.
   const extra = readJSON(join(HOME, ".claude.json"))?.additionalModelOptionsCache;
-  if (Array.isArray(extra)) out._models = extra.map((o) => String(o?.value ?? "").replace(/\[[^\]]*\]$/, "")).filter(Boolean);
+  // Partial, so it can only add models to the watch, never retire them.
+  if (Array.isArray(extra)) out._models = { "Claude Code": { ids: extra.map((o) => String(o?.value ?? "").replace(/\[[^\]]*\]$/, "")).filter(Boolean), complete: false } };
   const creds = readJSON(join(HOME, ".claude", ".credentials.json"))?.claudeAiOauth;
   if (creds) {
     out.auth = `subscription ${creds.subscriptionType ?? "?"}${creds.rateLimitTier ? ` (${creds.rateLimitTier.replace(/^default_claude_/, "")})` : ""}`;
@@ -217,8 +218,17 @@ async function codex() {
   });
   const cfg = existsSync(join(HOME, ".codex", "config.toml")) ? readFileSync(join(HOME, ".codex", "config.toml"), "utf8") : "";
   const model = cfg.match(/^model\s*=\s*"([^"]+)"/m)?.[1], effort = cfg.match(/^model_reasoning_effort\s*=\s*"([^"]+)"/m)?.[1];
-  // Each account's CLI caches the model list its server offers.
-  const models = homes.flatMap((h) => (readJSON(join(h, "models_cache.json"))?.models || []).map((m) => m?.slug).filter(Boolean));
+  // Each logged-in account's CLI caches the model list its server offers, with the fetch time.
+  // One watch source per account: an account's cache only refreshes when that account is used.
+  const models = {};
+  for (const h of homes) {
+    const c = readJSON(join(h, "models_cache.json"));
+    if (!existsSync(join(h, "auth.json")) || !Array.isArray(c?.models)) continue;
+    models[h === join(HOME, ".codex") ? "Codex" : `Codex (${tilde(h)})`] = {
+      ids: c.models.filter((m) => m?.slug && m.visibility !== "hide").map((m) => m.slug),
+      at: Date.parse(c.fetched_at) || Date.now(),
+    };
+  }
   return {
     name: "Codex CLI",
     _models: models,
@@ -247,7 +257,7 @@ async function cursor() {
   const cfg = readJSON(join(HOME, ".cursor", "cli-config.json"));
   return {
     name: "Cursor Agent CLI",
-    _models: auth?.ids || [],
+    _models: auth && !auth.broken ? { Cursor: { ids: auth.ids || [], at: Date.now() - (auth._age || 0) } } : undefined,
     status: `${await version(bin)}${which("cursor") ? " (+ Cursor IDE)" : ""}${dupesNote("cursor-agent")}`,
     auth: !auth ? "unknown (offline)" : auth.broken ? `**BROKEN**: model calls fail (${auth.msg}). Ask the user to run \`cursor-agent login\`.` : "ok, model calls work",
     defaults: cfg?.model?.displayName ? `model ${cfg.model.displayName}` : undefined,
@@ -274,7 +284,7 @@ async function agy() {
   const fam = (re) => (m?.ids || []).filter((x) => re.test(x));
   return {
     name: "Antigravity CLI (agy)",
-    _models: m?.ok ? m.ids : [],
+    _models: m?.ok ? { agy: { ids: m.ids, at: Date.now() - (m._age || 0) } } : undefined,
     status: `${(await version(bin)).replace(/^.*?(\d+\.\d+\.\d+).*$/, "$1")}; self-updates`,
     auth: !m ? "unknown (offline)" : m.ok ? `ok, ${m.ids.length} models` : `not working: ${m.msg} (run \`agy\` once to sign in)`,
     usage: q?.g?.length ? q.g.map((b) => `${b.n}: ${b.left}% of ${b.w} limit left (resets ${until(Date.parse(b.r))})`).join("; ") : undefined,
@@ -367,9 +377,7 @@ async function extras() {
 // user's roster, so new and retired models surface in the snapshot. Logic: modelwatch.mjs.
 
 function modelWatchSection(found) {
-  const SOURCES = { "Claude Code": "Claude Code", "Codex CLI": "Codex", "Cursor Agent CLI": "Cursor", "Antigravity CLI (agy)": "agy" };
-  const current = {};
-  for (const r of found) if (SOURCES[r.name] && r._models?.length) current[SOURCES[r.name]] = r._models;
+  const current = Object.assign({}, ...found.map((r) => r._models || {}));
   const statePath = join(dirname(CACHE), "models-seen.json");
   const rosterPath = join(CONFIG_DIR, "roster.md");
   const roster = existsSync(rosterPath) ? readFileSync(rosterPath, "utf8") : "";
@@ -380,7 +388,7 @@ function modelWatchSection(found) {
   const out = [];
   const list = (xs, n = 12) => xs.slice(0, n).map((x) => `\`${x}\``).join(", ") + (xs.length > n ? ` (+${xs.length - n} more)` : "");
   for (const f of report.fresh) out.push(`- **New in ${f.source}:** \`${f.family}\`${f.ids.length > 1 || f.ids[0] !== f.family ? ` (${list(f.ids, 6)})` : ""}, first seen ${ago(now - f.first)}`);
-  for (const u of report.unmentioned) out.push(`- **First look at ${u.source}** (shown once): it offers families your roster doesn't name: ${list([...u.families].reverse(), 20)}`);
+  for (const u of report.unmentioned) out.push(`- **First look at ${u.source}** (shown once): it offers families your roster doesn't name: ${list([...u.families].reverse(), Infinity)}`);
   for (const g of report.stale) out.push(`- **Possibly retired:** your roster names \`${g.family}\`, which ${g.source} last listed ${ago(now - g.last)}`);
   if (report.baseline) out.push(`- Started watching: recorded ${report.baseline} model ids from ${Object.keys(current).join(", ")}. New and retired ones will show here from the next run.`);
   if (!out.length) return null;

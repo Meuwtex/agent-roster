@@ -26,15 +26,16 @@ written one).
 
 1. Read the snapshot and roster. Live status (logins, quota windows, versions)
    beats the curated notes.
-2. **If the snapshot has a "Model watch" section, deal with it before
-   routing.** For each line, tell the user in one sentence what appeared or
-   disappeared and in which CLI. Then offer a roster edit: a row, or a change to
-   one, for a new model (ask the user which plan it draws on and what they want
-   it for; don't guess its strengths from its name), and a correction or
-   retirement for a "possibly retired" one. Why: the snapshot is the only place
-   these changes are reported. "First look" lines show once, and a new model
-   stays flagged for 7 days or until the roster names it (by id, or by family
-   in prose). Without a row, the next agent won't know to route work to it.
+2. **If the snapshot's "Model watch" section has a New, First look or
+   Possibly retired line, deal with it before routing.** (A "Started watching"
+   line on its own needs nothing.) Tell the user, grouped in one short message,
+   what appeared or disappeared and in which CLI. Then offer roster edits: a row,
+   or a change to one, for a new model (ask the user which plan it draws on and
+   what they want it for; don't guess its strengths from its name), and a
+   correction or retirement for a possibly retired one. Why: the snapshot is the
+   only place these changes are reported. First-look lines show once, and a new
+   model stays flagged for 7 days or until the roster names it (by id, or by
+   family in prose). Without a row, the next agent won't know to route work to it.
 3. Identify yourself: your **model**, not just the harness, its vendor, and its
    tier (frontier or fast). The snapshot's "invoked from" names the harness only.
 4. Pick a target from the roster's routing table for this task. Recommend; don't
