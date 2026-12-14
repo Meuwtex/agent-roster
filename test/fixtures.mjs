@@ -1,9 +1,9 @@
 // Fixture test: fake CLIs on a temp PATH and fake auth/session files in a temp home, so the
 // parsers that matter (Codex plan and quota, Claude plan and settings, Cursor auth, the
-// outdated check, the roster nudge, and on Windows the .cmd shim path) run with no real agent
-// installed. Nothing here is a real credential.
+// outdated check, the roster nudge, the model watch, the feedback draft, and on Windows the
+// .cmd shim path) run with no real agent installed. Nothing here is a real credential.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir, platform } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +52,8 @@ shim("cursor-agent", "2026.10.1", ["gpt-5", "claude-4-sonnet"]);
 
 const cfg = join(home, ".config", "agent-roster");
 put(join(cfg, "roster.md"), "## Roster\n\nLast reviewed: 2025-01-01.\n\n### Routing\n\n| Task | Target |\n|---|---|\n| review | codex |\n");
-put(join(cfg, "extras.mjs"), 'console.log("job runner: idle");\n');
+// Shaped like an agent line on purpose: a feedback draft must not pick it up.
+put(join(cfg, "extras.mjs"), 'console.log("- **job runner**: idle");\n');
 
 // Only the fakes are on PATH; npm (Codex's latest-version check) and ps are deliberately absent.
 const base = WIN ? { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, TEMP: process.env.TEMP, TMP: process.env.TMP, PATHEXT: ".EXE;.CMD;.BAT" } : {};
@@ -66,6 +67,14 @@ const check = (out, what, re, want = true) => {
   console.error(`FAIL: ${what}`);
 };
 
+// A feedback draft comes first, on a fresh cache. It must list the agents and nothing else, and
+// leave the model watch alone: if it recorded anything, the "First look" checks below would fail.
+const feedback = join(dirname(probe), "feedback.mjs");
+const draft = execFileSync(process.execPath, [feedback, "fixture note"], { env, encoding: "utf8" });
+check(draft, "feedback draft lists the agents", /### Agents present[^\n]*\n- \*\*Claude Code\*\*: 2\.1\.300\n- \*\*Codex CLI\*\*: 0\.50\.0/);
+check(draft, "feedback draft leaves out model watch and extras lines", /First look|Model watch|claude-fable|job runner/, false);
+check(existsSync(join(home, ".cache", "agent-roster", "models-seen.json")) ? "written" : "", "feedback draft leaves the model watch state alone", /written/, false);
+
 const out = run();
 check(out, "Claude version without the harness suffix", /- \*\*Claude Code\*\*: 2\.1\.300\n/);
 check(out, "Claude plan from the credentials file", /auth: subscription max \(max_20x\)\n/);
@@ -77,7 +86,7 @@ check(out, "Codex defaults from config.toml", /defaults: model gpt-5-codex, effo
 check(out, "Cursor auth via --list-models", /- \*\*Cursor Agent CLI\*\*: 2026\.10\.1\n  - auth: ok, model calls work/);
 check(out, "model watch reads Claude's picker cache", /### Model watch\n\n- \*\*First look at Claude Code\*\* \(shown once\)[^\n]*`claude-fable-5-2`/);
 check(out, "model watch baseline covers Claude and Cursor", /Started watching: recorded 3 model ids from Claude Code, Cursor\./);
-check(out, "extras.mjs output appended", /### Local extras\n\njob runner: idle/);
+check(out, "extras.mjs output appended", /### Local extras\n\n- \*\*job runner\*\*: idle/);
 check(out, "stale-roster nudge", /> Roster last reviewed \d+ days ago \(2025-01-01\)/);
 check(out, "personal roster printed", /\| review \| codex \|/);
 check(out, "no email address leaks", /[\w.+-]+@[\w-]+\.[\w.]+/, false);

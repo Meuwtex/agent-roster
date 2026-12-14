@@ -59,9 +59,11 @@ if (process.argv.includes("--send")) {
 
 // Build the draft.
 const note = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ");
-const live = await sh("node", [join(HERE, "probe.mjs"), "--live", "--offline"]);
-// Agent names and versions only: drop auth/usage/model detail lines.
-const agents = live.out.split("\n").filter((l) => l.startsWith("- **")).map((l) => l.split(";")[0]).join("\n");
+// --no-watch: building a draft must not use up the model watch's shown-once lines.
+const live = await sh(process.execPath, [join(HERE, "probe.mjs"), "--live", "--offline", "--no-watch"]);
+// Agent names and versions only: the agent list ends at the first "###" section (model watch,
+// the user's own extras), and auth/usage/model detail lines are dropped.
+const agents = live.out.split(/\n### /)[0].split("\n").filter((l) => l.startsWith("- **")).map((l) => l.split(";")[0]).join("\n");
 const roster = (() => { try { return readFileSync(join(CONFIG_DIR, "roster.md"), "utf8"); } catch { return ""; } })();
 const section = (title) => {
   const m = roster.match(new RegExp(`###\\s*${title}[^\\n]*\\n([\\s\\S]*?)(?=\\n###\\s|$)`, "i"));

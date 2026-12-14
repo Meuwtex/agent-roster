@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (2026-10-22)
+## 0.2.0 (2026-12-14)
 
 - **Windows works.** npm installs CLIs (`codex`, `gemini`, `copilot`, …) as
   `.cmd` shims, and Node 18.20+ refuses to spawn those without a shell
@@ -14,12 +14,24 @@
   routing math; the default model from `settings.json` is shown; with no
   credentials file the macOS Keychain entry is read (untested on a Mac). The
   version no longer carries the "(Claude Code)" suffix.
+- **Model watch** (`modelwatch.mjs`): the snapshot flags a model family a CLI
+  starts offering (for 7 days, or until the roster names it), a family the
+  roster names that its CLI hasn't listed for 14 days, and, once, what a newly
+  seen CLI offers that the roster doesn't mention. `--no-watch` skips it.
+- **Routing**: the skill now also picks how a job runs, watched or headless,
+  and `handoff.md` has the interactive form of each recipe plus the Codex
+  `--search` and `-C` gotchas.
+- **Cursor**: a logged-out `cursor-agent` (it prints "You are not
+  authenticated" and exits 0) is reported as broken instead of ok.
 - **Roster**: a one-line nudge when "Last reviewed" is more than 60 days old.
-- `feedback.mjs` quotes the script path in the `--send` command it prints.
+- **Feedback**: a draft lists agent names and versions only, so model watch
+  and `extras` lines no longer land in it; building one doesn't use up the
+  model watch's shown-once lines; and the `--send` command it prints quotes
+  the script path.
 - **Tests and CI**: fixture tests with fake CLIs and fake auth/session files
-  cover the Codex, Claude and Cursor parsers, the outdated check and the
-  roster nudge; GitHub Actions runs them on Linux, macOS and Windows with
-  Node 18, 20 and 22.
+  cover the Codex, Claude and Cursor parsers, the outdated check, the roster
+  nudge, the model watch and the feedback draft; GitHub Actions runs them on
+  Linux, macOS and Windows with Node 18, 20 and 22.
 
 ## 0.1.0 (2026-10-10)
 

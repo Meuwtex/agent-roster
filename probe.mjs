@@ -9,6 +9,7 @@
 //   node probe.mjs --live     snapshot only
 //   node probe.mjs --fresh    ignore the cache
 //   node probe.mjs --offline  no network calls (cached values only)
+//   node probe.mjs --no-watch skip the model watch; its state is neither read nor updated
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
@@ -433,7 +434,7 @@ for (const r of results.filter(Boolean)) {
   for (const k of ["auth", "accounts", "models", "defaults", "usage", "gpu"]) if (r[k]) lines.push(`  - ${k}: ${r[k]}`);
 }
 if (results.every((r) => !r)) lines.push("- No known agent CLIs or local model runtimes found on PATH.");
-const mw = modelWatchSection(results.filter(Boolean));
+const mw = args.has("--no-watch") ? null : modelWatchSection(results.filter(Boolean));
 if (mw) lines.push("", ...mw);
 if (ex) lines.push("", "### Local extras", "", ex);
 

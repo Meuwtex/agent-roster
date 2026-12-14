@@ -14,7 +14,7 @@ prompt, because the target can't see your context: what to do, where, what
 - Don't add "skip all permissions" flags unless the user has said so for this
   workspace.
 - These are **headless** recipes. For a watched run (the user drives and sees
-  each step live; see agent-roster SKILL.md step 5), run the same CLI
+  each step live; see agent-roster SKILL.md step 6), run the same CLI
   interactively: drop `exec`/`-p` and the `< /dev/null`, keep the brief as the
   prompt, and let it prompt for approvals. Per-CLI watched forms are below.
 
