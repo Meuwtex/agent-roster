@@ -28,6 +28,8 @@ const CONFIG_DIR = process.env.AGENT_ROSTER_CONFIG || join(process.env.XDG_CONFI
 const CACHE = join(process.env.XDG_CACHE_HOME || join(HOME, ".cache"), "agent-roster", "cache.json");
 const CONFIG = readJSON(join(CONFIG_DIR, "config.json")) || {};
 const MIN = 60e3, HOUR = 60 * MIN;
+// A saved Claude login unrefreshed for this long is probably not the install in use: its plan is unverified.
+const STALE_LOGIN = 7 * 24 * HOUR;
 
 // ---- helpers --------------------------------------------------------------
 
@@ -76,6 +78,8 @@ function dupesNote(name) {
 const ago = (ms) => { const m = Math.round(ms / MIN); return m < 90 ? `${m}m ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const until = (ms) => { const m = Math.round((ms - Date.now()) / MIN); return m <= 0 ? "now" : m < 90 ? `in ${m}m` : m < 2880 ? `in ${(m / 60).toFixed(1)}h` : `in ${(m / 1440).toFixed(1)}d`; };
 const win = (minutes) => (minutes >= 1440 ? `${minutes / 1440}d` : `${minutes / 60}h`);
+/** For a failure served from the cache: say so and how to recheck, since it outlives its fix. */
+const recheck = (c) => (c?._age != null ? ` (cached ${ago(c._age)}: rerun the probe with \`--fresh\` before acting on it)` : "");
 
 function jwtClaims(tok) {
   try { return JSON.parse(Buffer.from(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")); } catch { return null; }
@@ -151,16 +155,24 @@ async function claude() {
   if (Array.isArray(extra)) out._models = { "Claude Code": { ids: extra.map((o) => String(o?.value ?? "").replace(/\[[^\]]*\]$/, "")).filter(Boolean), complete: false } };
   const settings = readJSON(join(HOME, ".claude", "settings.json")) || {};
   if (settings.model) out.defaults = `model ${settings.model}`;
-  let creds = readJSON(join(HOME, ".claude", ".credentials.json"))?.claudeAiOauth;
+  let creds = readJSON(join(HOME, ".claude", ".credentials.json"))?.claudeAiOauth, source = "~/.claude/.credentials.json";
   if (!creds && OS === "darwin") {
     // macOS keeps the same JSON in the login Keychain.
     const r = await run("security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"], 4000);
-    try { creds = JSON.parse(r.out)?.claudeAiOauth; } catch {}
+    try { creds = JSON.parse(r.out)?.claudeAiOauth; source = "the login Keychain"; } catch {}
   }
   // An API key (env or helper) bills per token to the API, not to a subscription's quota.
   const apiKey = process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : process.env.ANTHROPIC_AUTH_TOKEN ? "ANTHROPIC_AUTH_TOKEN" : settings.apiKeyHelper ? "apiKeyHelper" : null;
   if (creds) {
-    out.auth = `subscription ${creds.subscriptionType ?? "?"}${creds.rateLimitTier ? ` (${creds.rateLimitTier.replace(/^default_claude_/, "")})` : ""}`
+    // The plan is what this saved login last recorded, not a live lookup, so name the source.
+    // `expiresAt` is its access token's expiry (ms). Claude Code rewrites the entry when it
+    // refreshes the token, so a missing or long-past expiry means some other install holds the
+    // session now and the plan may have changed since.
+    const exp = Number(creds.expiresAt) || 0, since = Date.now() - exp;
+    const age = !exp ? ", which records no login expiry" : since > 0 ? `, whose login expired ${ago(since)}` : "";
+    const stale = !exp || since > STALE_LOGIN;
+    out.auth = `subscription ${creds.subscriptionType ?? "?"}${creds.rateLimitTier ? ` (${creds.rateLimitTier.replace(/^default_claude_/, "")})` : ""}, per ${source}${age}`
+      + (stale ? ": **may be stale**. If it differs from the roster's plan, ask the user which is right before changing either" : "")
       + (apiKey ? `; ${apiKey} is also set, so calls may bill to the API instead of the plan` : "");
     if (CONFIG.claude_usage && creds.accessToken) {
       // Unofficial endpoint (same one Claude Code's /usage uses). Opt-in: config.json {"claude_usage": true}.
@@ -281,7 +293,7 @@ async function cursor() {
     name: "Cursor Agent CLI",
     _models: auth && !auth.broken ? { Cursor: { ids: auth.ids || [], at: Date.now() - (auth._age || 0) } } : undefined,
     status: `${await version(bin)}${which("cursor") ? " (+ Cursor IDE)" : ""}${dupesNote("cursor-agent")}`,
-    auth: !auth ? "unknown (offline)" : auth.broken ? `**BROKEN**: model calls fail (${auth.msg}). Ask the user to run \`cursor-agent login\`.` : "ok, model calls work",
+    auth: !auth ? "unknown (offline)" : auth.broken ? `**BROKEN**: model calls fail (${auth.msg}). Ask the user to run \`cursor-agent login\`.${recheck(auth)}` : "ok, model calls work",
     defaults: cfg?.model?.displayName ? `model ${cfg.model.displayName}` : undefined,
     usage: "quota not exposed to the CLI (see the Cursor dashboard)",
   };
@@ -308,7 +320,7 @@ async function agy() {
     name: "Antigravity CLI (agy)",
     _models: m?.ok ? { agy: { ids: m.ids, at: Date.now() - (m._age || 0) } } : undefined,
     status: `${(await version(bin)).replace(/^.*?(\d+\.\d+\.\d+).*$/, "$1")}; self-updates`,
-    auth: !m ? "unknown (offline)" : m.ok ? `ok, ${m.ids.length} models` : `not working: ${m.msg} (run \`agy\` once to sign in)`,
+    auth: !m ? "unknown (offline)" : m.ok ? `ok, ${m.ids.length} models` : `not working: ${m.msg} (run \`agy\` once to sign in)${recheck(m)}`,
     usage: q?.g?.length ? q.g.map((b) => `${b.n}: ${b.left}% of ${b.w} limit left (resets ${until(Date.parse(b.r))})`).join("; ") : undefined,
     models: m?.ok ? [fam(/gemini.*pro/).slice(0, 2).join(", "), fam(/gemini.*flash/).slice(0, 1).join(", "), fam(/^claude/).join(", "), fam(/^gpt/).join(", ")].filter(Boolean).join(" · ") : undefined,
   };
@@ -331,7 +343,7 @@ async function jules() {
   return {
     name: "Jules (Google, async cloud agent)",
     status: (await version(bin, ["version"])).replace(/^Version:\s*/, ""),
-    auth: !r ? "unknown (offline)" : r.ok ? `ok, ${r.n} GitHub repos connected` : "not working (run `jules login`)",
+    auth: !r ? "unknown (offline)" : r.ok ? `ok, ${r.n} GitHub repos connected` : `not working (run \`jules login\`)${recheck(r)}`,
   };
 }
 

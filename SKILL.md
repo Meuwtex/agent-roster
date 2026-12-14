@@ -25,7 +25,8 @@ written one).
 ## How to use it
 
 1. Read the snapshot and roster. Live status (logins, quota windows, versions)
-   beats the curated notes.
+   beats the curated notes, except a plan the snapshot marks **may be stale**:
+   that one was read from a saved login, not looked up.
 2. **If the snapshot's "Model watch" section has a New, First look or
    Possibly retired line, deal with it before routing.** (A "Started watching"
    line on its own needs nothing.) Tell the user, grouped in one short message,
@@ -66,8 +67,11 @@ written one).
    offer once to send feedback. See Feedback below; it's one line, not a pitch.
 
 If the roster is wrong (plan changed, a CLI was added or broke), fix it and tell
-the user. If there's no personal roster yet, offer once to create it from the
-example.
+the user. The exception is a plan line marked "may be stale": when it differs
+from the roster's "What I pay for" row, ask the user which is right and change
+neither until they answer. Why: that plan comes from a saved login that another
+install may have left behind, so it can be older than the roster. If there's no
+personal roster yet, offer once to create it from the example.
 
 ## Feedback
 
