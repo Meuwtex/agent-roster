@@ -1,7 +1,8 @@
 // Fixture test: fake CLIs on a temp PATH and fake auth/session files in a temp home, so the
 // parsers that matter (Codex plan and quota, Claude plan and settings, Cursor auth, the
-// outdated check, the roster nudge, the model watch, the feedback draft, and on Windows the
-// .cmd shim path) run with no real agent installed. Nothing here is a real credential.
+// outdated check, the roster nudge, the model watch, the feedback draft, a stale Claude login,
+// a cached failure, and on Windows the .cmd shim path) run with no real agent installed.
+// Nothing here is a real credential.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir, platform } from "node:os";
@@ -32,7 +33,8 @@ const now = Math.floor(Date.now() / 1000);
 
 shim("claude", "2.1.300 (Claude Code)");
 const creds = join(home, ".claude", ".credentials.json");
-put(creds, JSON.stringify({ claudeAiOauth: { accessToken: "fixture-token-not-real", subscriptionType: "max", rateLimitTier: "default_claude_max_20x" } }));
+const login = (extra) => put(creds, JSON.stringify({ claudeAiOauth: { accessToken: "fixture-token-not-real", subscriptionType: "max", rateLimitTier: "default_claude_max_20x", ...extra } }));
+login({ expiresAt: Date.now() + 3600e3 });
 put(join(home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
 // The model picker's cache of extra options, which the model watch reads.
 put(join(home, ".claude.json"), JSON.stringify({ additionalModelOptionsCache: [{ value: "claude-fable-5-2[1m]" }] }));
@@ -58,7 +60,7 @@ put(join(cfg, "extras.mjs"), 'console.log("- **job runner**: idle");\n');
 // Only the fakes are on PATH; npm (Codex's latest-version check) and ps are deliberately absent.
 const base = WIN ? { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, TEMP: process.env.TEMP, TMP: process.env.TMP, PATHEXT: ".EXE;.CMD;.BAT" } : {};
 const env = { ...base, HOME: home, USERPROFILE: home, PATH: bin, XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache") };
-const run = (extra = {}) => execFileSync(process.execPath, [probe, "--fresh"], { env: { ...env, ...extra }, encoding: "utf8" });
+const run = (extra = {}, args = ["--fresh"]) => execFileSync(process.execPath, [probe, ...args], { env: { ...env, ...extra }, encoding: "utf8" });
 
 let failed = 0;
 const check = (out, what, re, want = true) => {
@@ -77,7 +79,7 @@ check(existsSync(join(home, ".cache", "agent-roster", "models-seen.json")) ? "wr
 
 const out = run();
 check(out, "Claude version without the harness suffix", /- \*\*Claude Code\*\*: 2\.1\.300\n/);
-check(out, "Claude plan from the credentials file", /auth: subscription max \(max_20x\)\n/);
+check(out, "Claude plan from the credentials file, with its source", /auth: subscription max \(max_20x\), per ~\/\.claude\/\.credentials\.json\n/);
 check(out, "Claude default model from settings.json", /- \*\*Claude Code\*\*[\s\S]*?defaults: model opus\n/);
 check(out, "Codex outdated check against version.json", /- \*\*Codex CLI\*\*: 0\.50\.0 \(\*\*outdated\*\*, latest 0\.51\.0\)/);
 check(out, "Codex plan from the id_token", /ChatGPT \*\*plus\*\*, renews\/ends 2026-12-01/);
@@ -89,16 +91,44 @@ check(out, "model watch baseline covers Claude and Cursor", /Started watching: r
 check(out, "extras.mjs output appended", /### Local extras\n\n- \*\*job runner\*\*: idle/);
 check(out, "stale-roster nudge", /> Roster last reviewed \d+ days ago \(2025-01-01\)/);
 check(out, "personal roster printed", /\| review \| codex \|/);
+check(out, "a live login is not flagged", /may be stale/, false);
 check(out, "no email address leaks", /[\w.+-]+@[\w-]+\.[\w.]+/, false);
 check(out, "no token leaks", /fixture-token-not-real/, false);
 
 const withKey = run({ ANTHROPIC_API_KEY: "sk-ant-fixture-not-real" });
-check(withKey, "API key next to a subscription is flagged", /subscription max \(max_20x\); ANTHROPIC_API_KEY is also set/);
+check(withKey, "API key next to a subscription is flagged", /subscription max \(max_20x\), per ~\/\.claude\/\.credentials\.json; ANTHROPIC_API_KEY is also set/);
 check(withKey, "the API key is not printed", /sk-ant-fixture-not-real/, false);
+
+// The plan is only as current as the saved login it was read from. Its age shows once the login
+// has expired, and it is flagged when a dated expiry is long past. A zero or absent expiry says
+// nothing either way, so it reads as unknown age without the flag.
+const STALE = /: \*\*may be stale\*\*\. If it differs from the roster's plan, ask the user which is right/;
+login({ expiresAt: Date.now() - 2 * 3600e3 });
+const recent = run();
+check(recent, "a recently expired login shows its age", /per ~\/\.claude\/\.credentials\.json, whose login expired 2h ago\n/);
+check(recent, "a recently expired login is not flagged", STALE, false);
+login({ expiresAt: Date.now() - 30 * 86400e3 });
+check(run(), "a long-expired login is flagged, with what to do", /whose login expired 30d ago: \*\*may be stale\*\*\. If it differs from the roster's plan, ask the user which is right/);
+login({ expiresAt: new Date(Date.now() - 30 * 86400e3).toISOString() });
+check(run(), "an expiry written as a date string is read too", /whose login expired 30d ago: \*\*may be stale\*\*/);
+const UNKNOWN = /per ~\/\.claude\/\.credentials\.json \(saved login, age unknown\)\n/;
+for (const [what, extra] of [["expiry 0", { expiresAt: 0 }], ["no expiry", {}], ["an unreadable expiry", { expiresAt: "soon" }]]) {
+  login(extra);
+  const o = run();
+  check(o, `a login with ${what} reads as unknown age`, UNKNOWN);
+  check(o, `a login with ${what} is not flagged`, STALE, false);
+}
 
 rmSync(creds);
 const keyOnly = run({ ANTHROPIC_API_KEY: "sk-ant-fixture-not-real" });
 check(keyOnly, "API key alone reads as pay-as-you-go", /auth: API key \(ANTHROPIC_API_KEY\): pay-as-you-go/);
+
+// A failure served from the cache says so and how to recheck; a fresh one doesn't.
+shim("cursor-agent", "2026.10.1", ["You are not authenticated."]);
+const broken = run();
+check(broken, "a logged-out Cursor reads as broken", /auth: \*\*BROKEN\*\*: model calls fail \(You are not authenticated\.\)/);
+check(broken, "a fresh failure carries no cache hint", /rerun the probe with `--fresh`/, false);
+check(run({}, []), "a cached failure says how to recheck", /\*\*BROKEN\*\*[^\n]*\(cached \d+m ago: rerun the probe with `--fresh` before acting on it\)/);
 
 if (failed) { console.error(`\n${failed} check(s) failed. Output:\n${out}`); process.exit(1); }
 console.log(`ok: fixture probe (${WIN ? ".cmd shims" : "sh shims"})`);

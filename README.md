@@ -15,7 +15,7 @@ and anything else that reads `SKILL.md`.
 ## Live snapshot (2026-10-08 22:49 UTC; invoked from: Claude Code)
 
 - **Claude Code**: 2.1.295
-  - auth: subscription max (max_20x)
+  - auth: subscription max (max_20x), per ~/.claude/.credentials.json
   - usage: 34% of 5h (resets in 61m), 10% of 7d (resets in 5.5d)
 - **Codex CLI**: 0.162.0 (current)
   - accounts: `codex`: ChatGPT **plus**; 20% of 5h (resets in 3.0h), 4% of 7d | `CODEX_HOME=~/.codex-b codex`: not logged in
@@ -38,8 +38,9 @@ and anything else that reads `SKILL.md`.
 - **Live probe** (`probe.mjs`, Node 18+, no dependencies, about a second when cached):
   - versions, plus duplicate installs on PATH (the classic "the update went to
     a copy I don't run" bug);
-  - logins and plan tiers: Claude (credentials file or macOS Keychain, and
-    whether an API key means pay-as-you-go instead), Codex (every
+  - logins and plan tiers: Claude (credentials file or macOS Keychain, named
+    as the source and flagged when that login expired long ago, and whether an
+    API key means pay-as-you-go instead), Codex (every
     `CODEX_HOME`, so several ChatGPT accounts), Cursor (checks that model
     calls really work, not just `status`), Antigravity, Jules, Gemini CLI;
   - quota windows: Codex 5h/7d from its own session logs, Antigravity weekly
