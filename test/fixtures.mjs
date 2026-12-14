@@ -34,6 +34,8 @@ shim("claude", "2.1.300 (Claude Code)");
 const creds = join(home, ".claude", ".credentials.json");
 put(creds, JSON.stringify({ claudeAiOauth: { accessToken: "fixture-token-not-real", subscriptionType: "max", rateLimitTier: "default_claude_max_20x" } }));
 put(join(home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
+// The model picker's cache of extra options, which the model watch reads.
+put(join(home, ".claude.json"), JSON.stringify({ additionalModelOptionsCache: [{ value: "claude-fable-5-2[1m]" }] }));
 
 shim("codex", "codex-cli 0.50.0");
 const idToken = `${b64url({ alg: "none" })}.${b64url({ email: "fixture@example.com",
@@ -73,6 +75,8 @@ check(out, "Codex plan from the id_token", /ChatGPT \*\*plus\*\*, renews\/ends 2
 check(out, "Codex quota windows from the session log", /20% of 5h \(resets in 3\.0h\), 4% of 7d \(resets in 5\.0d\)/);
 check(out, "Codex defaults from config.toml", /defaults: model gpt-5-codex, effort high/);
 check(out, "Cursor auth via --list-models", /- \*\*Cursor Agent CLI\*\*: 2026\.10\.1\n  - auth: ok, model calls work/);
+check(out, "model watch reads Claude's picker cache", /### Model watch\n\n- \*\*First look at Claude Code\*\* \(shown once\)[^\n]*`claude-fable-5-2`/);
+check(out, "model watch baseline covers Claude and Cursor", /Started watching: recorded 3 model ids from Claude Code, Cursor\./);
 check(out, "extras.mjs output appended", /### Local extras\n\njob runner: idle/);
 check(out, "stale-roster nudge", /> Roster last reviewed \d+ days ago \(2025-01-01\)/);
 check(out, "personal roster printed", /\| review \| codex \|/);
