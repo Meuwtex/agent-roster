@@ -6,5 +6,5 @@
   "license": "MIT",
   "private": true,
   "engines": { "node": ">=18" },
-  "scripts": { "probe": "node probe.mjs", "test": "node test/smoke.mjs" }
+  "scripts": { "probe": "node probe.mjs", "test": "node test/smoke.mjs && node test/modelwatch.mjs" }
 }
